@@ -17,13 +17,15 @@ Table of Contents
       * [Provisioning a new VIP Access credential](#provisioning-a-new-vip-access-credential)
       * [Display a QR code to register your credential with mobile TOTP apps](#display-a-qr-code-to-register-your-credential-with-mobile-totp-apps)
       * [Generating access codes using an existing credential](#generating-access-codes-using-an-existing-credential)
+      * [Checking that a credential works](#checking-that-a-credential-works)
 
 This is a fork of [**`cyrozap/python-vipaccess`**](https://github.com/dlenski/python-vipaccess). Main differences:
 
-- No dependency on `qrcode` or `image` libraries; you can easily use
-  external tools such as [`qrencode`](https://github.com/fukuchi/libqrencode)
-  to convert an `otpauth://` URI to a QR code if needed, so it seems
-  unnecessary to build in this functionality.
+- No hard dependency on `qrcode` or `image` libraries. QR codes are shown
+  in the terminal if the optional [`qrcode`](https://pypi.org/project/qrcode/)
+  package is installed; otherwise you can use external tools such as
+  [`qrencode`](https://github.com/fukuchi/libqrencode) to convert an
+  `otpauth://` URI to a QR code.
 - Option to generate either the mobile (`SYMC`/`VSMT`) or desktop (`SYDC`/`VSST`)
   versions of the VIP Access tokens; as far as I can tell there is no
   real difference between them, but some clients require one or the
@@ -64,6 +66,7 @@ Dependencies
 -  [`oath`](https://pypi.python.org/pypi/oath/1.4.1)
 -  [`pycryptodome`](https://pypi.python.org/pypi/pycryptodome/3.6.6)
 -  [`requests`](https://pypi.python.org/pypi/requests)
+-  [`qrcode`](https://pypi.org/project/qrcode/) (optional, to display QR codes in the terminal)
 
 For development purposes, you can install the dependencies with `pip install -r requirements.txt` in
 the project root directory.
@@ -81,6 +84,9 @@ obsolescence.)
 ```
 # Install latest release from PyPI
 $ pip3 install python-vipaccess
+
+# ... with optional QR code display
+$ pip3 install 'python-vipaccess[qr]'
 
 # Install latest development version from GitHub
 $ pip3 install https://github.com/dlenski/python-vipaccess/archive/HEAD.zip
@@ -101,17 +107,16 @@ or instead just print out the "token secret" string with instructions
 about how to use it.
 
 ```
-usage: vipaccess provision [-h] [-p | -o DOTFILE] [-t TOKEN_MODEL]
+usage: vipaccess provision [-h] [-p | -o DOTFILE] [-i ISSUER] [-t TOKEN_MODEL]
 
-optional arguments:
+options:
   -h, --help            show this help message and exit
   -p, --print           Print the new credential, but don't save it to a file
-  -o DOTFILE, --dotfile DOTFILE
+  -o, --dotfile DOTFILE
                         File in which to store the new credential (default
                         ~/.vipaccess)
-  -i ISSUER, --issuer ISSUER
-                        Specify the issuer name to use (default: Symantec)
-  -t TOKEN_MODEL, --token-model TOKEN_MODEL
+  -i, --issuer ISSUER   Specify the issuer name to use (default: VIP Access)
+  -t, --token-model TOKEN_MODEL
                         VIP Access token model. Often SYMC/VSMT ("mobile"
                         token, default) or SYDC/VSST ("desktop" token). Some
                         clients only accept one or the other. Other more
@@ -128,7 +133,7 @@ Getting token from response...
 Decrypting token...
 Checking token against Symantec server...
 Credential created successfully:
-	otpauth://totp/VIP%20Access:SYMC12345678?secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&issuer=Symantec&algorithm=SHA1&digits=6
+	otpauth://totp/VIP%20Access:SYMC12345678?secret=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&image=https://raw.githubusercontent.com/dlenski/python-vipaccess/master/vipaccess.png
 This credential expires on this date: 2019-01-15T12:00:00.000Z
 
 You will need the ID to register this credential: SYMC12345678
@@ -153,11 +158,31 @@ expiry 2019-01-15T12:00:00.000Z
 
 ### Display a QR code to register your credential with mobile TOTP apps
 
-Once you generate a token with `vipaccess provision`, use `vipaccess uri` to show the `otpauth://` URI and
-[`qrencode`](https://fukuchi.org/works/qrencode/manual/index.html) to display that URI as a QR code:
+Once you generate a token with `vipaccess provision`, use `vipaccess uri` to show the `otpauth://` URI.
+If the optional `qrcode` package is installed, the URI is also displayed as a QR code in the terminal.
 
 ```
-$ qrencode -t UTF8 'otpauth://totp/VIP%20Access:SYMCXXXX?secret=YYYY&issuer=Symantec&algorithm=SHA1&digits=6'
+usage: vipaccess uri [-h] [-s SECRET | -f DOTFILE] [-i ISSUER] [-I IDENTITY]
+                     [-v]
+
+options:
+  -h, --help            show this help message and exit
+  -s, --secret SECRET   Specify the token secret on the command line (base32
+                        encoded)
+  -f, --dotfile DOTFILE
+                        File in which the credential is stored (default
+                        ~/.vipaccess)
+  -i, --issuer ISSUER   Specify the issuer name to use (default: Symantec)
+  -I, --identity IDENTITY
+                        Specify the ID of the token to use (required with
+                        --secret))
+  -v, --verbose
+```
+
+Without `qrcode`, use [`qrencode`](https://fukuchi.org/works/qrencode/manual/index.html) to display the URI as a QR code:
+
+```
+$ qrencode -t UTF8 'otpauth://totp/Symantec:SYMCXXXX?secret=YYYY'
 ```
 
 Scan the code into your TOTP generating app,
@@ -172,19 +197,44 @@ specify an alternative credential file or specify the OATH "token
 secret" on the command line.
 
 ```
-usage: vipaccess show [-h] [-s SECRET | -f DOTFILE]
+usage: vipaccess show [-h] [-s SECRET | -f DOTFILE] [-v]
 
-optional arguments:
+options:
   -h, --help            show this help message and exit
-  -s SECRET, --secret SECRET
-                        Specify the token secret on the command line (base32
+  -s, --secret SECRET   Specify the token secret on the command line (base32
                         encoded)
-  -f DOTFILE, --dotfile DOTFILE
+  -f, --dotfile DOTFILE
                         File in which the credential is stored (default
-                        ~/.vipaccess
+                        ~/.vipaccess)
+  -v, --verbose
 ```
 
 As alluded to above, you can use other standard
 [OATH](https://en.wikipedia.org/wiki/Initiative_For_Open_Authentication)-based
 tools to generate the 6-digit codes identical to what Symantec's official
 apps produce.
+
+### Checking that a credential works
+
+`vipaccess check` submits a code from the credential to
+https://vip.symantec.com/otpCheck and exits with a non-zero status if the
+server does not accept it.
+
+The server rejects a code from a time window it has already accepted, so
+running `check` again within a minute or so (or right after `provision`,
+which performs the same check) may report a time skew or fail even though
+the credential is fine.
+
+```
+usage: vipaccess check [-h] [-f DOTFILE | -s SECRET] [-I IDENTITY]
+
+options:
+  -h, --help            show this help message and exit
+  -f, --dotfile DOTFILE
+                        File in which the credential is stored (default
+                        ~/.vipaccess)
+  -s, --secret SECRET   Specify the token secret to test (base32 encoded)
+  -I, --identity IDENTITY
+                        Specify the ID of the token to test (normally starts
+                        with VS or SYMC)
+```
