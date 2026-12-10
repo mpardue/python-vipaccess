@@ -64,7 +64,7 @@ class PathType(object):
                     if not os.path.isfile(string):
                         raise err("path is not a file: '%s'" % string)
                 elif self._type=='symlink':
-                    if not os.path.symlink(string):
+                    if not os.path.islink(string):
                         raise err("path is not a symlink: '%s'" % string)
                 elif self._type=='dir':
                     if not os.path.isdir(string):
@@ -76,9 +76,9 @@ class PathType(object):
                     raise err("path exists: '%s'" % string)
 
                 p = os.path.dirname(os.path.normpath(string)) or '.'
-                if not os.path.isdir(p):
-                    raise err("parent path is not a directory: '%s'" % p)
-                elif not os.path.exists(p):
+                if not os.path.exists(p):
                     raise err("parent directory does not exist: '%s'" % p)
+                elif not os.path.isdir(p):
+                    raise err("parent path is not a directory: '%s'" % p)
 
         return string

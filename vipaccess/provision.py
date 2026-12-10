@@ -181,7 +181,7 @@ def generate_otp_uri(token, secret, issuer='VIP Access', image=VIP_ACCESS_LOGO):
     if token.get('digits', 6) != 6:  # 6 digits is the default
         data['digits'] = token['digits']
     if token.get('algorithm', 'SHA1').upper() != 'SHA1':  # SHA1 is the default
-        algorithm=token['algorithm'].upper(),
+        data['algorithm'] = token['algorithm'].upper()
     if token.get('counter') is not None: # HOTP
         data['counter'] = token['counter']
         token_parameters['otp_type'] = 'hotp'

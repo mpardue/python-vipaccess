@@ -66,13 +66,15 @@ def provision(p, args):
     print("Getting token from response...")
     try:
         otp_token = vp.get_token_from_response(response.content)
+    except (vp.etree.ParseError, AttributeError):
+        p.error('Unexpected response from provisioning server (HTTP {})'.format(
+            response.status_code))
     except RuntimeError as e:
         if e.args == ('Unsupported token model', '4E0D'):
             p.error("Unsupported token model {!r}.\n"
                     "     See list at {}".format(
                     args.token_model, TOKEN_MODEL_REFERENCE_PAGE))
-        p.error('Provisioning server error {}: {}'.format(
-            e.args[1], e.args[0]))
+        p.error('Provisioning server error ' + ': '.join(str(a) for a in reversed(e.args)))
     print("Decrypting token...")
     otp_secret = vp.decrypt_key(otp_token['iv'], otp_token['cipher'])
     otp_secret_b32 = base64.b32encode(otp_secret).upper().decode('ascii')
@@ -80,7 +82,7 @@ def provision(p, args):
     if not vp.check_token(otp_token, otp_secret, session):
         p.error("Something went wrong--the token could not be validated.\n"
                 "    (Check your system time; it differs from the server's by %d seconds)\n" % otp_token['timeskew'])
-    elif otp_token.get('period') and otp_token['timeskew'] > otp_token['period']/10:
+    elif otp_token.get('period') and abs(otp_token['timeskew']) > otp_token['period']/10:
         p.error("Your system time differs from the server's by %d seconds;\n"
                 "    The offset would be 'baked in' to the newly-created token.\n"
                 "    Fix system time and try again." % otp_token['timeskew'])
@@ -124,7 +126,7 @@ def check(p, args):
         d, secret = {'id': args.identity or 'Unknown'}, args.secret
     else:
         with open(args.dotfile, "r") as dotfile:
-            d = dict( l.strip().split(None, 1) for l in dotfile )
+            d = dict( l.strip().split(None, 1) for l in dotfile if l.strip() )
         if 'version' not in d:
             p.error('%s does not specify version' % args.dotfile)
         elif d['version'] != '1':
@@ -153,11 +155,11 @@ def check(p, args):
         else:
             print("Trying %+d seconds timeskew..." % skew)
             if vp.check_token(d, key, session, timestamp=time.time()+skew):
-                print("Token is valid and working, but we had to skew by %+d seconds (check your system time)\n" % skew)
+                print("Token is valid and working, but we had to skew by %+d seconds\n"
+                      "    (check your system time, or wait: the server rejects codes from a time window it has already accepted)\n" % skew)
                 break
     else:
-        print("WARNING: Something went wrong--the token could not be validated.\n",
-              file=sys.stderr)
+        p.error("Something went wrong--the token could not be validated.")
 
 def uri(p, args):
     if args.secret:
@@ -166,7 +168,7 @@ def uri(p, args):
         if not os.path.exists(args.dotfile):
             p.error("File %s does not exist." % args.dotfile)
         with open(args.dotfile, "r") as dotfile:
-            d = dict( l.strip().split(None, 1) for l in dotfile )
+            d = dict( l.strip().split(None, 1) for l in dotfile if l.strip() )
         if 'version' not in d:
             p.error('%s does not specify version' % args.dotfile)
         elif d['version'] != '1':
@@ -195,7 +197,7 @@ def show(p, args):
         secret = args.secret
     else:
         with open(args.dotfile, "r") as dotfile:
-            d = dict( l.strip().split(None, 1) for l in dotfile )
+            d = dict( l.strip().split(None, 1) for l in dotfile if l.strip() )
         if 'version' not in d:
             p.error('%s does not specify version' % args.dotfile)
         elif d['version'] != '1':
